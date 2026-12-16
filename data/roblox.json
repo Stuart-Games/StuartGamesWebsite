@@ -1,20 +1,20 @@
 {
-  "refreshedAt": "2026-12-15T05:05:44.424Z",
+  "refreshedAt": "2026-12-16T01:10:35.145Z",
   "game": {
     "universeId": 2233937689,
     "placeId": 6128441278,
     "name": "[WORKSHOP] Water Physics",
-    "playing": 941,
-    "visits": 93587416,
-    "favorites": 186337,
-    "upVotes": 63116,
-    "downVotes": 9989,
+    "playing": 1271,
+    "visits": 93702779,
+    "favorites": 186540,
+    "upVotes": 63158,
+    "downVotes": 9992,
     "updated": "2026-11-10T23:57:43.057Z"
   },
   "group": {
     "id": 34562627,
     "name": "Stuart Games",
-    "members": 1576998,
+    "members": 1578760,
     "verified": true
   }
 }
