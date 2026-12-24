@@ -141,11 +141,6 @@ function renderSnapshot({ game, group, refreshedAt }) {
     document.querySelector(`[data-stat="${name}"]`).textContent = value;
   }
   document.querySelector('[data-members]').textContent = `${compact.format(group.members)} members`;
-  document.querySelector('[data-game-name]').textContent = game.name || 'Water Physics';
-  document.querySelector('[data-description]').textContent = game.description || '';
-  const modified = Date.parse(game.updated);
-  document.querySelector('[data-game-updated]').textContent = Number.isFinite(modified)
-    ? `Game updated ${new Date(modified).toLocaleDateString('en-GB', { dateStyle: 'long' })}` : '';
   snapshotTime = date;
   updated.dateTime = refreshedAt;
   updated.textContent = `Statistics recorded ${stamp.format(date)}`;
