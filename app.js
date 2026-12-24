@@ -1,374 +1,173 @@
-(() => {
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const header = document.querySelector('[data-header]');
-  const progress = document.querySelector('.scroll-progress span');
-  const menu = document.querySelector('[data-mobile-menu]');
-  const menuToggle = document.querySelector('[data-menu-toggle]');
-  const menuClose = document.querySelector('[data-menu-close]');
-  const menuScrim = document.querySelector('[data-menu-scrim]');
-  const menuBackground = [
-    document.querySelector('main'),
-    document.querySelector('footer'),
-    document.querySelector('.mobile-play'),
-    document.querySelector('.skip-link'),
-    document.querySelector('.site-header .brand'),
-    document.querySelector('.header-actions > .button')
-  ].filter(Boolean);
+const gallery = document.querySelector('#screenshots');
+const frame = gallery.querySelector('.slides');
+const slides = [...frame.querySelectorAll('picture')];
+const controls = gallery.querySelector('.controls');
+const autoplay = controls.querySelector('.autoplay');
+const announcement = gallery.querySelector('[data-announcement]');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+let current = 0;
+let rotating = !motion.matches;
+let inView = true;
+let timer;
+let drag;
+let request = 0;
 
-  const setMenuOpen = (open, restoreFocus = true) => {
-    if (!menu || !menuToggle) return;
-    document.body.classList.toggle('menu-open', open);
-    menuToggle.setAttribute('aria-expanded', String(open));
-    menuToggle.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
-    menu.setAttribute('aria-hidden', String(!open));
-    menuBackground.forEach((element) => {
-      if (open) {
-        element.setAttribute('inert', '');
-        element.setAttribute('aria-hidden', 'true');
-      } else {
-        element.removeAttribute('inert');
-        element.removeAttribute('aria-hidden');
-      }
-    });
-    menu.style.removeProperty('--drawer-drag');
-    menu.classList.remove('is-dragging');
+const dots = slides.map((slide, index) => {
+  const dot = document.createElement('button');
+  dot.type = 'button';
+  dot.setAttribute('aria-label', `Show screenshot ${index + 1} of ${slides.length}`);
+  dot.addEventListener('click', () => show(index));
+  controls.querySelector('.dots').append(dot);
+  return dot;
+});
 
-    if (open) {
-      window.requestAnimationFrame(() => menuClose?.focus());
-    } else if (restoreFocus) {
-      menuToggle.focus();
-    }
-  };
+function schedule() {
+  clearTimeout(timer);
+  autoplay.classList.toggle('paused', !rotating);
+  autoplay.setAttribute('aria-label', rotating ? 'Pause slideshow' : 'Play slideshow');
+  if (rotating && inView && !document.hidden && !drag) {
+    timer = setTimeout(() => show(current + 1, true), 8000);
+  }
+}
 
-  menuToggle?.addEventListener('click', () => {
-    setMenuOpen(!document.body.classList.contains('menu-open'));
-  });
-  menuClose?.addEventListener('click', () => setMenuOpen(false));
-  menuScrim?.addEventListener('click', () => setMenuOpen(false));
-  document.querySelectorAll('[data-menu-link]').forEach((link) => {
-    link.addEventListener('click', () => setMenuOpen(false, false));
-  });
+async function show(index, automatic = false) {
+  const id = ++request;
+  if (!automatic) rotating = false;
+  schedule();
+  const next = (index + slides.length) % slides.length;
+  const image = slides[next].querySelector('img');
+  if (!image.hasAttribute('src')) image.src = image.dataset.src;
+  try {
+    // Keep the current picture visible until its replacement is ready.
+    await image.decode();
+  } catch {
+    if (id !== request) return;
+    if (!automatic) announcement.textContent = 'Screenshot unavailable.';
+    return;
+  }
+  if (id !== request) return;
+  slides[current].classList.remove('active');
+  slides[current].setAttribute('aria-hidden', 'true');
+  dots[current].removeAttribute('aria-current');
+  current = next;
+  slides[current].classList.add('active');
+  slides[current].removeAttribute('aria-hidden');
+  dots[current].setAttribute('aria-current', 'true');
+  if (!automatic) announcement.textContent = image.alt;
+  schedule();
+}
 
-  document.addEventListener('keydown', (event) => {
-    if (!document.body.classList.contains('menu-open') || !menu) return;
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      setMenuOpen(false);
-      return;
-    }
-    if (event.key !== 'Tab') return;
+function setRotation(enabled) {
+  rotating = enabled;
+  if (!enabled) request++;
+  schedule();
+}
 
-    const focusable = [...menu.querySelectorAll('a[href], button:not([disabled])')]
-      .filter((element) => element.getBoundingClientRect().width > 0);
-    if (!focusable.length) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  });
-
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 900 && document.body.classList.contains('menu-open')) {
-      setMenuOpen(false, false);
-    }
-  });
-
-  let menuDragPointer = null;
-  let menuDragStartX = 0;
-  let menuDragStartY = 0;
-  let menuDragDistance = 0;
-  menu?.addEventListener('pointerdown', (event) => {
-    if (event.target.closest('a, button')) return;
-    menuDragPointer = event.pointerId;
-    menuDragStartX = event.clientX;
-    menuDragStartY = event.clientY;
-    menuDragDistance = 0;
-    menu.setPointerCapture?.(event.pointerId);
-  });
-  menu?.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== menuDragPointer) return;
-    const deltaX = event.clientX - menuDragStartX;
-    const deltaY = event.clientY - menuDragStartY;
-    if (deltaX <= 0 || Math.abs(deltaY) > Math.abs(deltaX)) return;
+dots[0].setAttribute('aria-current', 'true');
+controls.hidden = false;
+controls.querySelector('.previous').addEventListener('click', () => show(current - 1));
+controls.querySelector('.next').addEventListener('click', () => show(current + 1));
+autoplay.addEventListener('click', () => setRotation(!rotating));
+gallery.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
-    menuDragDistance = deltaX;
-    menu.classList.add('is-dragging');
-    menu.style.setProperty('--drawer-drag', `${Math.min(deltaX, menu.clientWidth)}px`);
-  });
-  const finishMenuDrag = (event) => {
-    if (event.pointerId !== menuDragPointer) return;
-    if (menuDragDistance > Math.min(90, menu.clientWidth * 0.22)) {
-      setMenuOpen(false);
-    } else {
-      menu.classList.remove('is-dragging');
-      menu.style.removeProperty('--drawer-drag');
-    }
-    if (menu.hasPointerCapture?.(event.pointerId)) menu.releasePointerCapture(event.pointerId);
-    menuDragPointer = null;
-    menuDragDistance = 0;
-  };
-  menu?.addEventListener('pointerup', finishMenuDrag);
-  menu?.addEventListener('pointercancel', finishMenuDrag);
-
-  const onScroll = () => {
-    const top = window.scrollY;
-    const available = document.documentElement.scrollHeight - window.innerHeight;
-    header?.classList.toggle('scrolled', top > 24);
-    document.body.classList.toggle('show-mobile-play', top > Math.min(520, window.innerHeight * 0.75));
-    if (progress) progress.style.width = `${available > 0 ? (top / available) * 100 : 0}%`;
-  };
-  onScroll();
-  window.addEventListener('scroll', onScroll, { passive: true });
-
-  const reveals = document.querySelectorAll('.reveal');
-  if (reducedMotion || !('IntersectionObserver' in window)) {
-    reveals.forEach((item) => item.classList.add('is-visible'));
+    show(current + (event.key === 'ArrowLeft' ? -1 : 1));
+  }
+});
+gallery.addEventListener('focusin', (event) => {
+  if (event.target !== autoplay && event.target.matches(':focus-visible')) setRotation(false);
+});
+frame.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0 || !event.isPrimary) return;
+  frame.setPointerCapture(event.pointerId);
+  drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  schedule();
+});
+frame.addEventListener('pointerup', (event) => {
+  if (drag?.id !== event.pointerId) return;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  drag = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+    show(current + (dx > 0 ? -1 : 1));
+  } else if (Math.hypot(dx, dy) < 10) {
+    show(current + 1);
   } else {
-    const revealObserver = new IntersectionObserver((entries, observer) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add('is-visible');
-        observer.unobserve(entry.target);
-      });
-    }, { threshold: 0.12, rootMargin: '0px 0px -5% 0px' });
-    reveals.forEach((item) => revealObserver.observe(item));
+    schedule();
   }
+});
+frame.addEventListener('lostpointercapture', () => {
+  drag = null;
+  schedule();
+});
+motion.addEventListener('change', () => setRotation(!motion.matches));
+if ('IntersectionObserver' in window) {
+  new IntersectionObserver(([entry]) => {
+    inView = entry.isIntersecting;
+    schedule();
+  }).observe(frame);
+}
+document.addEventListener('visibilitychange', schedule);
+schedule();
 
-  const heroGallery = document.querySelector('[data-hero-gallery]');
-  const heroStage = document.querySelector('#screenshots');
-  const heroSlides = [...document.querySelectorAll('.hero-slide')];
-  const heroCaption = document.querySelector('[data-hero-caption]');
-  const heroCount = document.querySelector('[data-hero-count]');
-  const heroDots = document.querySelector('[data-hero-dots]');
-  const heroAutoplay = document.querySelector('[data-hero-autoplay]');
-  const heroAutoplayIcon = document.querySelector('[data-hero-autoplay-icon]');
-  const heroCaptions = [
-    'Car ferry rescue',
-    'Night rescue operation',
-    'Lifeboat evacuation',
-    'Wreck on the seabed',
-    'Dynamic destruction'
-  ];
-  let heroIndex = 0;
-  let heroTimer = 0;
-  let heroInView = true;
-  let heroHoverPaused = false;
-  let heroFocusPaused = false;
-  let heroDragPaused = false;
-  let heroUserPaused = reducedMotion;
-  const heroDelay = 6000;
+const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
+const stamp = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+const stats = document.querySelector('.stats');
+const updated = document.querySelector('[data-updated]');
+const players = document.querySelector('[data-players]');
+const minute = 60000;
+let snapshotTime = 0;
+let lastFetch = 0;
 
-  if (heroDots) {
-    heroSlides.forEach((_, index) => {
-      const dot = document.createElement('span');
-      dot.classList.toggle('is-active', index === 0);
-      heroDots.append(dot);
-    });
+function updatePlayerVisibility() {
+  players.hidden = Date.now() - snapshotTime >= 120 * minute;
+}
+
+function renderSnapshot({ game, group, refreshedAt }) {
+  const date = Date.parse(refreshedAt);
+  if (!Number.isFinite(date) || date < snapshotTime || game?.universeId !== 2233937689 ||
+      group?.id !== 34562627) throw new Error('Unexpected snapshot');
+  const metrics = [game.playing, game.visits, game.favorites, game.upVotes, game.downVotes, group.members];
+  if (!metrics.every(value => Number.isSafeInteger(value) && value >= 0)) throw new Error('Invalid statistics');
+
+  const votes = game.upVotes + game.downVotes;
+  const values = {
+    playing: game.playing.toLocaleString('en-GB'),
+    visits: compact.format(game.visits),
+    favorites: compact.format(game.favorites),
+    rating: votes ? `${Math.round(100 * game.upVotes / votes)}%` : '—'
+  };
+  for (const [name, value] of Object.entries(values)) {
+    document.querySelector(`[data-stat="${name}"]`).textContent = value;
   }
+  document.querySelector('[data-members]').textContent = `${compact.format(group.members)} members`;
+  document.querySelector('[data-game-name]').textContent = game.name || 'Water Physics';
+  document.querySelector('[data-description]').textContent = game.description || '';
+  const modified = Date.parse(game.updated);
+  document.querySelector('[data-game-updated]').textContent = Number.isFinite(modified)
+    ? `Game updated ${new Date(modified).toLocaleDateString('en-GB', { dateStyle: 'long' })}` : '';
+  snapshotTime = date;
+  updated.dateTime = refreshedAt;
+  updated.textContent = `Statistics recorded ${stamp.format(date)}`;
+  stats.title = updated.textContent;
+  updatePlayerVisibility();
+  stats.hidden = false;
+}
 
-  const heroIsPaused = () => heroUserPaused || heroHoverPaused || heroFocusPaused || heroDragPaused || !heroInView || document.hidden;
-
-  const syncHeroAutoplayButton = () => {
-    if (!heroAutoplay) return;
-    heroAutoplay.setAttribute('aria-pressed', String(heroUserPaused));
-    heroAutoplay.setAttribute('aria-label', heroUserPaused ? 'Resume automatic screenshot rotation' : 'Pause automatic screenshot rotation');
-    if (heroAutoplayIcon) heroAutoplayIcon.textContent = heroUserPaused ? '▶' : 'Ⅱ';
-  };
-
-  const scheduleHeroRotation = () => {
-    window.clearTimeout(heroTimer);
-    heroStage?.classList.remove('is-autoplaying');
-    if (heroIsPaused() || !heroSlides.length) return;
-    // Force a fresh progress animation whenever the timer restarts.
-    void heroStage?.offsetWidth;
-    heroStage?.classList.add('is-autoplaying');
-    heroTimer = window.setTimeout(() => showHeroSlide(heroIndex + 1), heroDelay);
-  };
-
-  const showHeroSlide = (nextIndex) => {
-    if (!heroSlides.length) return;
-    heroIndex = (nextIndex + heroSlides.length) % heroSlides.length;
-    heroSlides.forEach((slide, index) => {
-      const active = index === heroIndex;
-      if (active && !slide.getAttribute('src') && slide.dataset.src) slide.src = slide.dataset.src;
-      slide.classList.toggle('is-active', active);
-      slide.setAttribute('aria-hidden', String(!active));
-    });
-    heroDots?.querySelectorAll('span').forEach((dot, index) => {
-      dot.classList.toggle('is-active', index === heroIndex);
-    });
-    if (heroCaption) heroCaption.textContent = heroCaptions[heroIndex] ?? 'Water Physics screenshot';
-    if (heroCount) heroCount.textContent = `${heroIndex + 1} / ${heroSlides.length}`;
-    scheduleHeroRotation();
-  };
-
-  document.querySelector('[data-hero-prev]')?.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    showHeroSlide(heroIndex - 1);
-  });
-  document.querySelector('[data-hero-next]')?.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    showHeroSlide(heroIndex + 1);
-  });
-  heroAutoplay?.addEventListener('click', (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    heroUserPaused = !heroUserPaused;
-    syncHeroAutoplayButton();
-    scheduleHeroRotation();
-  });
-
-  if (heroGallery) {
-    let galleryPointer = null;
-    let galleryStartX = 0;
-    let galleryStartY = 0;
-    let galleryDistance = 0;
-    let suppressGalleryClick = false;
-
-    heroGallery.addEventListener('keydown', (event) => {
-      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      event.preventDefault();
-      showHeroSlide(heroIndex + (event.key === 'ArrowLeft' ? -1 : 1));
-    });
-    heroGallery.addEventListener('click', () => {
-      if (suppressGalleryClick) {
-        suppressGalleryClick = false;
-        return;
-      }
-      showHeroSlide(heroIndex + 1);
-    });
-    heroGallery.addEventListener('pointerdown', (event) => {
-      heroDragPaused = true;
-      scheduleHeroRotation();
-      galleryPointer = event.pointerId;
-      galleryStartX = event.clientX;
-      galleryStartY = event.clientY;
-      galleryDistance = 0;
-      suppressGalleryClick = false;
-      heroGallery.classList.add('is-dragging');
-      heroGallery.setPointerCapture?.(event.pointerId);
-    });
-    heroGallery.addEventListener('pointermove', (event) => {
-      if (event.pointerId !== galleryPointer) return;
-      const deltaX = event.clientX - galleryStartX;
-      const deltaY = event.clientY - galleryStartY;
-      if (Math.abs(deltaY) > Math.abs(deltaX)) return;
-      galleryDistance = deltaX;
-      suppressGalleryClick = Math.abs(deltaX) > 8;
-    });
-    const finishGalleryDrag = (event) => {
-      if (event.pointerId !== galleryPointer) return;
-      heroGallery.classList.remove('is-dragging');
-      if (Math.abs(galleryDistance) > 48) showHeroSlide(heroIndex + (galleryDistance < 0 ? 1 : -1));
-      if (heroGallery.hasPointerCapture?.(event.pointerId)) heroGallery.releasePointerCapture(event.pointerId);
-      galleryPointer = null;
-      heroDragPaused = false;
-      scheduleHeroRotation();
-    };
-    heroGallery.addEventListener('pointerup', finishGalleryDrag);
-    heroGallery.addEventListener('pointercancel', finishGalleryDrag);
+async function refresh() {
+  updatePlayerVisibility();
+  if (document.hidden || Date.now() - lastFetch < 10 * minute) return;
+  lastFetch = Date.now();
+  try {
+    const response = await fetch('data/roblox.json', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Snapshot unavailable');
+    renderSnapshot(await response.json());
+  } catch {
+    // Keep the last valid snapshot, or leave the stats hidden until one loads.
   }
+}
 
-  heroStage?.addEventListener('pointerenter', () => {
-    heroHoverPaused = true;
-    scheduleHeroRotation();
-  });
-  heroStage?.addEventListener('pointerleave', () => {
-    heroHoverPaused = false;
-    scheduleHeroRotation();
-  });
-  heroStage?.addEventListener('focusin', () => {
-    heroFocusPaused = true;
-    scheduleHeroRotation();
-  });
-  heroStage?.addEventListener('focusout', () => {
-    window.setTimeout(() => {
-      heroFocusPaused = Boolean(heroStage?.contains(document.activeElement));
-      scheduleHeroRotation();
-    }, 0);
-  });
-
-  if ('IntersectionObserver' in window && heroStage) {
-    const heroObserver = new IntersectionObserver(([entry]) => {
-      heroInView = entry.isIntersecting;
-      scheduleHeroRotation();
-    }, { threshold: 0.2 });
-    heroObserver.observe(heroStage);
-  }
-
-  document.addEventListener('visibilitychange', scheduleHeroRotation);
-  syncHeroAutoplayButton();
-  showHeroSlide(0);
-
-  const compact = (value) => new Intl.NumberFormat('en', {
-    notation: 'compact',
-    maximumFractionDigits: 1
-  }).format(Number(value));
-
-  const setStat = (name, value) => {
-    const el = document.querySelector(`[data-stat="${name}"]`);
-    if (el) el.textContent = value;
-  };
-
-  const proofBar = document.querySelector('.proof-bar');
-  const updated = document.querySelector('[data-updated]');
-  const playingLabel = document.querySelector('[data-playing-label]');
-  let snapshotDate = null;
-
-  const snapshotAge = (milliseconds) => {
-    const minutes = Math.max(0, Math.floor(milliseconds / 60000));
-    if (minutes < 1) return 'just now';
-    if (minutes < 60) return `${minutes} min ago`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours} hr${hours === 1 ? '' : 's'} ago`;
-    const days = Math.floor(hours / 24);
-    return `${days} day${days === 1 ? '' : 's'} ago`;
-  };
-
-  const updateSnapshotStatus = () => {
-    if (!snapshotDate || Number.isNaN(snapshotDate.getTime())) return;
-    const age = Math.max(0, Date.now() - snapshotDate.getTime());
-    const stale = age > 2 * 60 * 60 * 1000;
-    proofBar?.classList.toggle('is-stale', stale);
-    if (playingLabel) playingLabel.textContent = stale ? 'last reported online' : 'online at last update';
-    if (updated) {
-      updated.textContent = `${stale ? 'Snapshot' : 'Updated'} ${snapshotAge(age)}`;
-      updated.title = `Official Roblox data refreshed ${new Intl.DateTimeFormat('en-GB', {
-        dateStyle: 'medium',
-        timeStyle: 'short'
-      }).format(snapshotDate)}`;
-    }
-  };
-
-  fetch(`data/roblox.json?v=${Date.now()}`, { cache: 'no-store' })
-    .then((response) => {
-      if (!response.ok) throw new Error('Roblox snapshot unavailable');
-      return response.json();
-    })
-    .then((data) => {
-      setStat('playing', new Intl.NumberFormat('en').format(data.game.playing));
-      setStat('visits', compact(data.game.visits));
-      setStat('favorites', compact(data.game.favorites));
-      setStat('members', compact(data.group.members));
-      const totalVotes = data.game.upVotes + data.game.downVotes;
-      if (totalVotes > 0) setStat('rating', `${Math.round((data.game.upVotes / totalVotes) * 100)}%`);
-      snapshotDate = new Date(data.refreshedAt);
-      updateSnapshotStatus();
-      window.setInterval(updateSnapshotStatus, 60000);
-    })
-    .catch(() => {
-      proofBar?.classList.add('is-stale');
-      if (playingLabel) playingLabel.textContent = 'last reported online';
-      if (updated) updated.textContent = 'Snapshot unavailable';
-    });
-
-  const year = document.querySelector('[data-year]');
-  if (year) year.textContent = new Date().getFullYear();
-})();
+document.querySelector('[data-year]').textContent = new Date().getFullYear();
+document.addEventListener('visibilitychange', refresh);
+setInterval(refresh, minute);
+refresh();

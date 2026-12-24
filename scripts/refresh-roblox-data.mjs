@@ -1,36 +1,58 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 const root = process.cwd();
 const universeId = 2233937689;
 const groupId = 34562627;
 
-async function getJson(url) {
-  const response = await fetch(url, { headers: { 'User-Agent': 'StuartGamesWebsite/1.0' } });
+async function request(url) {
+  const response = await fetch(url, {
+    headers: { 'User-Agent': 'StuartGamesWebsite/1.0' },
+    signal: AbortSignal.timeout(20000)
+  });
   if (!response.ok) throw new Error(`${response.status} from ${url}`);
-  return response.json();
+  return response;
 }
 
-async function saveRemoteFile(url, path) {
-  const response = await fetch(url, { headers: { 'User-Agent': 'StuartGamesWebsite/1.0' } });
-  if (!response.ok) throw new Error(`${response.status} from ${url}`);
+async function getJson(url) {
+  return (await request(url)).json();
+}
+
+async function saveFile(path, content) {
   const destination = join(root, path);
   await mkdir(dirname(destination), { recursive: true });
-  await writeFile(destination, Buffer.from(await response.arrayBuffer()));
+  const temp = `${destination}.${process.pid}.tmp`;
+  await writeFile(temp, content, { flag: 'wx' });
+  await rename(temp, destination);
 }
 
-const [gameResult, voteResult, group, gameIconResult, groupIconResult, screenshotsResult] = await Promise.all([
+async function saveImage(image, path) {
+  if (image?.state !== 'Completed') return;
+  const url = new URL(image.imageUrl);
+  if (url.protocol !== 'https:' || !url.hostname.endsWith('.rbxcdn.com')) {
+    throw new Error(`Unexpected image host for ${path}`);
+  }
+  const response = await request(url);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.readUInt32BE(0) !== 0x89504e47) throw new Error(`Invalid PNG for ${path}`);
+  await saveFile(path, bytes);
+}
+
+const [gameResult, voteResult, group] = await Promise.all([
   getJson(`https://games.roblox.com/v1/games?universeIds=${universeId}`),
   getJson(`https://games.roblox.com/v1/games/votes?universeIds=${universeId}`),
-  getJson(`https://groups.roblox.com/v1/groups/${groupId}`),
-  getJson(`https://thumbnails.roblox.com/v1/games/icons?universeIds=${universeId}&returnPolicy=PlaceHolder&size=512x512&format=Png&isCircular=false`),
-  getJson(`https://thumbnails.roblox.com/v1/groups/icons?groupIds=${groupId}&returnPolicy=PlaceHolder&size=420x420&format=Png&isCircular=false`),
-  getJson(`https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds=${universeId}&countPerUniverse=10&defaults=true&size=768x432&format=Png&isCircular=false`)
+  getJson(`https://groups.roblox.com/v1/groups/${groupId}`)
 ]);
 
 const game = gameResult.data[0];
 const votes = voteResult.data[0];
-if (!game || !votes) throw new Error('Roblox returned incomplete game data');
+if (game?.id !== universeId || votes?.id !== universeId || group?.id !== groupId ||
+    game.rootPlaceId !== 6128441278 || !game.name || typeof game.description !== 'string' ||
+    !Number.isFinite(Date.parse(game.updated)) ||
+    ![game.playing, game.visits, game.favoritedCount, votes.upVotes, votes.downVotes, group.memberCount]
+      .every(value => Number.isSafeInteger(value) && value >= 0)) {
+  throw new Error('Roblox returned unexpected or incomplete data. Keeping the previous snapshot.');
+}
 
 const snapshot = {
   refreshedAt: new Date().toISOString(),
@@ -38,6 +60,7 @@ const snapshot = {
     universeId: game.id,
     placeId: game.rootPlaceId,
     name: game.name,
+    description: game.description.trim(),
     playing: game.playing,
     visits: game.visits,
     favorites: game.favoritedCount,
@@ -53,21 +76,29 @@ const snapshot = {
   }
 };
 
-await mkdir(join(root, 'data'), { recursive: true });
-await writeFile(join(root, 'data/roblox.json'), `${JSON.stringify(snapshot, null, 2)}\n`);
+await saveFile('data/roblox.json', `${JSON.stringify(snapshot, null, 2)}\n`);
 
-const downloads = [];
-const gameIcon = gameIconResult.data?.[0];
-const groupIcon = groupIconResult.data?.[0];
-if (gameIcon?.state === 'Completed') downloads.push(saveRemoteFile(gameIcon.imageUrl, 'assets/icons/water-physics.png'));
-if (groupIcon?.state === 'Completed') downloads.push(saveRemoteFile(groupIcon.imageUrl, 'assets/icons/stuart-games.png'));
+console.log(`Refreshed ${game.name} and ${group.name} at ${snapshot.refreshedAt}.`);
 
-const screenshots = screenshotsResult.data?.[0]?.thumbnails ?? [];
-screenshots.slice(0, 10).forEach((screenshot, index) => {
-  if (screenshot.state !== 'Completed') return;
-  const filename = `${String(index + 1).padStart(2, '0')}.png`;
-  downloads.push(saveRemoteFile(screenshot.imageUrl, `assets/screens/${filename}`));
-});
+// Thumbnail moderation and CDN delays shouldn't block a valid statistics update.
+async function refreshIcon(query, path) {
+  const result = await getJson(`https://thumbnails.roblox.com/v1/${query}&returnPolicy=PlaceHolder&format=Png&isCircular=false`);
+  await saveImage(result.data?.[0], path);
+}
 
-await Promise.all(downloads);
-console.log(`Refreshed Water Physics data and ${downloads.length} images.`);
+async function refreshThumbnails() {
+  const result = await getJson(`https://thumbnails.roblox.com/v1/games/multiget/thumbnails?universeIds=${universeId}&countPerUniverse=10&defaults=true&size=768x432&format=Png&isCircular=false`);
+  const images = result.data?.[0]?.thumbnails ?? [];
+  await Promise.all(images.slice(0, 10).map((image, index) =>
+    saveImage(image, `assets/screens/${String(index + 1).padStart(2, '0')}.png`)
+  ));
+}
+
+const media = await Promise.allSettled([
+  refreshIcon(`games/icons?universeIds=${universeId}&size=512x512`, 'assets/icons/water-physics.png'),
+  refreshIcon(`groups/icons?groupIds=${groupId}&size=420x420`, 'assets/icons/stuart-games.png'),
+  refreshThumbnails()
+]);
+for (const item of media) {
+  if (item.status === 'rejected') console.warn('Some Roblox artwork could not be updated.', item.reason.message);
+}

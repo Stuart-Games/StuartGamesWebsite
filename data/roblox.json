@@ -1,20 +1,21 @@
 {
-  "refreshedAt": "2026-12-24T10:21:15.326Z",
+  "refreshedAt": "2026-12-24T11:46:39.813Z",
   "game": {
     "universeId": 2233937689,
     "placeId": 6128441278,
     "name": "[WORKSHOP] Water Physics",
-    "playing": 1492,
-    "visits": 95199395,
-    "favorites": 189115,
-    "upVotes": 63628,
+    "description": "Water Physics is Roblox's most realistic ship building and sinking simulator! 🌊\n\nBuild ships, sink them and rescue NPCs!\n\nYou take full control of the sinking, and you can create holes in the hull, flood compartments, or even completely destroy the ship with rockets and torpedoes, and watch as each ship goes down with realistic physics and buoyancy. Each sinking is completely unique!\n\nOur build system allows for the creation of customised ships to your taste, with custom hulls, hundreds of part templates and more!\n \nOur advanced destruction system lets you completely tear ships apart, with absolutely no pre-scripted events! The ship can be decimated fully dynamically. \n\nSpawn NPCs and watch them scramble to the lifeboats before rescuing them!\n\nDrive the ship around in an ocean that ocean can be completely customized with icebergs, sea mines, massive waves and even tsunamis!\n\nYou can play solo or multiplayer, either in a public lobby or a private game with friends.",
+    "playing": 1692,
+    "visits": 95211277,
+    "favorites": 189132,
+    "upVotes": 63637,
     "downVotes": 10088,
     "updated": "2026-12-23T12:32:23.059Z"
   },
   "group": {
     "id": 34562627,
     "name": "Stuart Games",
-    "members": 1603187,
+    "members": 1603382,
     "verified": true
   }
 }
