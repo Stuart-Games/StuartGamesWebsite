@@ -1,21 +1,21 @@
 {
-  "refreshedAt": "2026-12-31T10:53:09.753Z",
+  "refreshedAt": "2026-12-31T18:44:41.921Z",
   "game": {
     "universeId": 2233937689,
     "placeId": 6128441278,
     "name": "[🔥] Water Physics",
     "description": "🔥 UPDATE 12/24/26 - Ships can now catch FIRE!\n\nBuild ships, sink them and rescue passengers in Water Physics, a realistic ship building and sinking simulator! 🌊\n\n🚢 BUILD YOUR OWN SHIP\nDesign custom hulls, choose from hundreds of parts and explore ships created by other players in the Workshop!\n\n💥 DESTROY ANYTHING\nLaunch rockets and torpedoes, tear holes in the hull, flood compartments or set your ship on fire!\n\n🌊 REALISTIC SINKING PHYSICS\nEvery sinking is unique. Realistic buoyancy, flooding and dynamic destruction determine exactly how your ship goes down. Nothing is pre-scripted!\n\n🛟 RESCUE SURVIVORS\nWatch NPCs scramble for lifeboats and race against time to rescue them before the ship sinks!\n\n🌪️ CONTROL THE OCEAN\nCreate massive waves, spawn icebergs, deploy sea mines or unleash devastating tsunamis!\n\n👥 Play solo, join a public lobby or create a private game with friends.",
-    "playing": 1948,
-    "visits": 96815330,
-    "favorites": 191519,
-    "upVotes": 64097,
-    "downVotes": 10168,
+    "playing": 2048,
+    "visits": 96898144,
+    "favorites": 191640,
+    "upVotes": 64117,
+    "downVotes": 10171,
     "updated": "2026-12-29T23:07:42.724Z"
   },
   "group": {
     "id": 34562627,
     "name": "Stuart Games",
-    "members": 1623960,
+    "members": 1625004,
     "verified": true
   }
 }
